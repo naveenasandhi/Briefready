@@ -1,4 +1,4 @@
-import { GoogleGenAI } from "npm:@google/genai@1.30.0";
+import { GoogleGenAI } from "npm:@google/genai@3.9.0";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -195,15 +195,37 @@ Deno.serve(async (req: Request) => {
     }
 
     const ai = new GoogleGenAI({ apiKey });
-    const response = await ai.models.generateContent({
-      model: "gemini-2.5-flash",
-      contents: `Client request:\n"""\n${request}\n"""`,
-      config: {
-        systemInstruction: SYSTEM_PROMPT,
-        responseMimeType: "application/json",
-        temperature: 0.2,
-      },
-    });
+
+    // The flash-lite model intermittently returns 503 UNAVAILABLE under high
+    // demand; retry a few times with short backoff before giving up.
+    let response: Awaited<ReturnType<typeof ai.models.generateContent>> | null = null;
+    let lastError: unknown = null;
+    for (let attempt = 0; attempt < 4; attempt++) {
+      try {
+        response = await ai.models.generateContent({
+          model: "gemini-3.5-flash-lite",
+          contents: `Client request:\n"""\n${request}\n"""`,
+          config: {
+            systemInstruction: SYSTEM_PROMPT,
+            responseMimeType: "application/json",
+            temperature: 0.2,
+          },
+        });
+        break;
+      } catch (err) {
+        lastError = err;
+        const msg = err instanceof Error ? err.message : String(err);
+        const isTransient =
+          msg.includes("503") ||
+          msg.includes("UNAVAILABLE") ||
+          msg.toLowerCase().includes("high demand") ||
+          msg.includes("429") ||
+          msg.toLowerCase().includes("resource_exhausted");
+        if (!isTransient || attempt === 3) throw err;
+        await new Promise((r) => setTimeout(r, 1500 * (attempt + 1)));
+      }
+    }
+    if (!response) throw lastError;
 
     const text = response.text ?? "";
     if (!text.trim()) {

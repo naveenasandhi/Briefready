@@ -2,9 +2,9 @@
 
 ## Product intent & audience
 
-- **BRIEFREADY** – Evidence-Based Project Brief Generator; Vite + React SPA + Supabase Edge Function backend.
+- **BriefReady** – Evidence-Based Project Brief Generator; Vite + React SPA + Supabase Edge Function backend.
 - Audience: freelancers/agencies who paste a client request and get a structured brief with Confirmed / Unclear / Missing requirements, evidence quotes, overview, deliverables checklist, prioritized questions.
-- Now a live AI product: Gemini-backed analysis engine is wired end to end; user must supply their own `GEMINI_API_KEY` as a Supabase Edge Function secret.
+- Live AI product end to end; user supplies own `GEMINI_API_KEY` as a Supabase Edge Function secret (server-side only, never exposed in frontend).
 
 ## Brand personality & voice
 
@@ -20,18 +20,20 @@
 ## Decisions, constraints & rationale
 
 - Vite + React + TypeScript + Tailwind; `@/` alias imports; shared header/footer.
-- **Gemini integration (implemented):**
-  - Supabase Edge Function `analyze-brief` calls official Google Gen AI SDK against `gemini-2.5-flash`; API key read server-side from `GEMINI_API_KEY` only.
-  - Prompt enforces strict accuracy: confirmed = explicitly stated only; every supporting quote must be a verbatim substring of the original request; missing items get no quote; deliverables built from confirmed requirements only; unresolved decisions marked "To be confirmed".
-  - Server independently re-verifies each quote against the original request and drops non-matching requirements (defense against invented evidence).
+- **Gemini integration:**
+  - Edge Function `analyze-brief` uses Google Gen AI SDK **v3.9.0** against model **`gemini-3.5-flash-lite`** (replaced `gemini-2.5-flash` after 404; upgrade was needed for SDK compatibility). API key read server-side only.
+  - Model name is configured in one backend location only.
+  - New model intermittently returns temporary Google "high demand" errors → automatic retry with short waits, up to 4 attempts in backend; user sees error only if all retries fail.
+  - Prompt enforces strict accuracy: confirmed = explicitly stated only; every supporting quote must be a verbatim substring of the original request; missing items get no quote; deliverables from confirmed requirements only; unresolved decisions marked "To be confirmed".
+  - Server independently re-verifies each quote against the original request and drops non-matching requirements.
   - Error handling for invalid JSON, empty/oversized requests, missing key, rate limits, API failures — clear messages surfaced to frontend.
 - Structured brief schema: `project_overview`, `confirmed_requirements`, `unclear_requirements`, `missing_information`, `constraints`, `deadlines`, `responsibilities`, `deliverables_checklist`, `prioritized_client_questions`; each requirement has `description`, `supporting_quote`, `explanation`.
-- Frontend: types updated for richer requirement objects; `src/lib/analysis.ts` calls the endpoint (was the stub connection point); Results page, clipboard formatter, and homepage icon map (icon names) updated.
+- Frontend unchanged by model swap; `src/lib/analysis.ts` calls the endpoint; Results page, clipboard formatter, homepage icon map in place.
 - No hardcoded sample results used as AI output.
-- Test path: bakery request ("…work on mobile. I need it as soon as possible.") — expect "as soon as possible" as unclear deadline + prioritized question; no invented pages/payments/prices/dates.
+- **Live backend verified:** bakery request test passed — correct confirmed/unclear/missing classification, verbatim quotes, "as soon as possible" flagged as vague urgent deadline, conservative deliverables checklist, no invented content. Known issue: ~1 in 3 requests still fail after retries due to Google capacity; retrying Generate Brief works.
 
 ## Open questions & assumptions
 
-- `GEMINI_API_KEY` not yet set by user (endpoint currently returns "key not configured"); live AI output not yet verified with real key.
 - Whether results should persist (localStorage/server) is undecided.
 - 8,000-char limit is an assumed sensible cap; confirm with real client requests.
+- Consider a paid-tier model variant if "high demand" failures become a recurring UX problem.
