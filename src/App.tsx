@@ -43,6 +43,14 @@ function App() {
     [],
   );
 
+  const handleReanalyze = useCallback(
+    async (value: string) => {
+      const result = await analyzeRequest(value);
+      setBrief(result);
+    },
+    [],
+  );
+
   const handleReset = useCallback(() => {
     setRequest('');
     setBrief(null);
@@ -74,6 +82,7 @@ function App() {
             onChangeBrief={setBrief}
             onChangeRequest={setRequest}
             onReset={handleReset}
+            onReanalyze={handleReanalyze}
           />
         )}
       </div>

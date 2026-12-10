@@ -17,7 +17,9 @@
 - Lucide icons (incl. logo); `lucide-react` sizing must use props/attributes, not Tailwind size classes (past bug).
 - Error banner on generator page displays backend error messages; loading state animates through analysis steps.
 - Results view: Constraints, Deadlines, Responsibilities sections, each with supporting quote + "why" explanation, inline editable, per-section copy buttons.
-- **Evidence rendering:** each requirement shows three visually separated parts — editable description, indented quote block with quote icon badge (no "supporting quote:" prefix), then "Why" explanation. Applied uniformly across all six requirement-bearing sections.
+- **Evidence rendering:** each requirement shows three visually separated parts — editable description, indented quote block with quote icon badge (no prefix), "Original evidence from client request" caption beneath, then "Why" explanation. Uniform across all six requirement-bearing sections.
+- **Stale-request notice:** editing the original request on results page shows an amber notice ("brief reflects earlier version") with a "Re-analyze request" button.
+- **Empty states:** each of the six sections shows a specific, non-implying message (e.g. "No deadlines were identified. The client has not mentioned any timing, dates, or urgency") instead of generic copy.
 
 ## Decisions, constraints & rationale
 
@@ -27,18 +29,15 @@
   - Automatic retry (up to 4 attempts, short waits) for transient Google "high demand" errors; error shown only if all retries fail.
   - Prompt enforces strict accuracy: quotes must be verbatim substrings of the original request; missing items get no quote; server independently re-verifies each quote and drops non-matching requirements.
   - Comprehensive error handling (invalid JSON, empty/oversized requests, missing key, rate limits) surfaced clearly to frontend.
-- **Prompt rules (latest round — deliverables/deadlines/missing-info accuracy):**
-  - Deliverables: client-explicitly-requested deliverables are always confirmed, never "To be confirmed"; only unresolved additional details get that label; no invented features.
-  - Deadlines: extract dates/urgency exactly as stated; date without year → preserved verbatim + clarification question asking which year; never invent a year or exact delivery date; vague urgency ("ASAP") distinct from specific deadlines.
-  - Missing information: optional features (payment gateways, customer accounts, order history, delivery tracking) are clarification questions, never assumed requirements; questions prioritized by scope impact.
+- **Prompt rules (deliverables/deadlines/missing-info accuracy):**
+  - Client-explicitly-requested deliverables always confirmed, never "To be confirmed"; no invented features.
+  - Deadlines extracted exactly as stated; date without year → preserved verbatim + clarification question on year; never invent a year/date; vague urgency distinct from specific deadlines.
+  - Optional features (payments, accounts, order history, tracking) are clarification questions, never assumed requirements; questions prioritized by scope impact.
 - Brief schema unchanged: `project_overview`, `confirmed_requirements`, `unclear_requirements`, `missing_information`, `constraints`, `deadlines`, `responsibilities`, `deliverables_checklist`, `prioritized_client_questions`; each requirement has `description`, `supporting_quote`, `explanation`.
-- Frontend code: `src/pages/ResultsPage.tsx` renders separated evidence; `src/lib/clipboard.ts` copy format; `src/lib/analysis.ts` calls endpoint. UI/layout/colors preserved — user explicitly forbids redesign or project regeneration.
-- No hardcoded sample results used as AI output.
-- **Latest verified tests (programmatic substring check on all quotes, zero mismatches):**
-  - Clothing business ("need it by March 15"): deliverables all confirmed (no "To be confirmed"); deadline preserved "March 15" exactly; top question asks which year; payments/accounts/order tracking only as questions.
-  - Portfolio ("just my photos and an about page"): confirmed only portfolio site + about page; optional features asked about, not assumed.
-  - Restaurant food-ordering ("ready before the holidays"): confirmed site + online ordering with delivery; "before the holidays" kept without invented date; payment handling, delivery zones, accounts, tracking in prioritized questions.
-  - Only file changed in latest round: `supabase/functions/analyze-brief/index.ts` (prompt rules only).
+- **Re-analyze flow (latest):** `onReanalyze` prop in `App.tsx` reuses the existing analysis path; loading state during re-run; on failure the existing brief is preserved untouched and error shown; brief replaced only on success. Frontend never generates/modifies evidence quotes; editing descriptions never touches quotes.
+- Frontend files: `src/pages/ResultsPage.tsx` (evidence rendering, re-analyze notice, empty states), `src/App.tsx` (onReanalyze wiring), `src/lib/clipboard.ts`, `src/lib/analysis.ts`. UI/layout/colors preserved — user explicitly forbids redesign or project regeneration.
+- No hardcoded sample results used as AI output; no paid services.
+- **Verified tests:** programmatic substring check on all quotes, zero mismatches — clothing business ("March 15" preserved, top question asks year), portfolio (only requested features confirmed), restaurant ("before the holidays" kept, no invented date). Latest round also re-tested live backend with clothing example: analysis and deliverables checklist intact; typecheck and build clean.
 - Known issue: ~1 in 3 requests may still fail after retries due to Google capacity; retrying works.
 
 ## Open questions & assumptions

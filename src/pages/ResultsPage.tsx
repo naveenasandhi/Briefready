@@ -10,7 +10,11 @@ import {
   MessageCircleQuestion,
   Quote,
   RotateCcw,
+  RefreshCw,
+  Loader2,
+  AlertCircle,
 } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
 import type { BriefSectionData, Requirement } from '@/types/brief';
 import { Card, CopyButton, SectionHeader } from '@/components/ui/Primitives';
 import { EditableList, EditableText } from '@/components/ui/Editable';
@@ -22,6 +26,7 @@ interface ResultsPageProps {
   onChangeBrief: (brief: BriefSectionData) => void;
   onChangeRequest: (request: string) => void;
   onReset: () => void;
+  onReanalyze: (request: string) => Promise<void>;
 }
 
 function requirementToText(items: Requirement[]): string {
@@ -39,6 +44,7 @@ function RequirementCard({
   colorClass,
   title,
   description,
+  emptyMessage,
   items,
   onChange,
 }: {
@@ -46,6 +52,7 @@ function RequirementCard({
   colorClass: string;
   title: string;
   description: string;
+  emptyMessage: string;
   items: Requirement[];
   onChange: (items: Requirement[]) => void;
 }) {
@@ -58,8 +65,8 @@ function RequirementCard({
         action={<CopyButton text={requirementToText(items)} />}
       />
       {items.length === 0 ? (
-        <p className="mt-4 text-sm italic text-slate-400">
-          Nothing classified here yet.
+        <p className="mt-4 rounded-xl border border-dashed border-slate-200 bg-slate-50/60 px-4 py-3 text-sm leading-relaxed text-slate-500">
+          {emptyMessage}
         </p>
       ) : (
         <ul className="mt-4 space-y-3">
@@ -79,10 +86,15 @@ function RequirementCard({
                 placeholder="Requirement description…"
               />
               {item.supporting_quote && (
-                <div className="mt-2 flex items-start gap-2 rounded-lg border-l-2 border-indigo-300 bg-white px-3 py-2">
-                  <Quote className="mt-0.5 h-3.5 w-3.5 shrink-0 text-indigo-400" />
-                  <p className="text-xs italic leading-relaxed text-slate-600">
-                    “{item.supporting_quote}”
+                <div className="mt-2 rounded-lg border-l-2 border-indigo-300 bg-white px-3 py-2">
+                  <div className="flex items-start gap-2">
+                    <Quote className="mt-0.5 h-3.5 w-3.5 shrink-0 text-indigo-400" />
+                    <p className="text-xs italic leading-relaxed text-slate-600">
+                      “{item.supporting_quote}”
+                    </p>
+                  </div>
+                  <p className="mt-1 text-[10px] font-medium uppercase tracking-wide text-slate-400">
+                    Original evidence from client request
                   </p>
                 </div>
               )}
@@ -113,9 +125,37 @@ export function ResultsPage({
   onChangeBrief,
   onChangeRequest,
   onReset,
+  onReanalyze,
 }: ResultsPageProps) {
   const update = <K extends keyof BriefSectionData>(field: K, value: BriefSectionData[K]) =>
     onChangeBrief({ ...brief, [field]: value });
+
+  const analyzedRequestRef = useRef(originalRequest);
+  const [requestChanged, setRequestChanged] = useState(false);
+  const [isReanalyzing, setIsReanalyzing] = useState(false);
+  const [reanalyzeError, setReanalyzeError] = useState<string | null>(null);
+
+  useEffect(() => {
+    setRequestChanged(originalRequest.trim() !== analyzedRequestRef.current.trim());
+  }, [originalRequest]);
+
+  const handleReanalyze = async () => {
+    setIsReanalyzing(true);
+    setReanalyzeError(null);
+    try {
+      await onReanalyze(originalRequest);
+      analyzedRequestRef.current = originalRequest;
+      setRequestChanged(false);
+    } catch (err) {
+      setReanalyzeError(
+        err instanceof Error
+          ? err.message
+          : 'Something went wrong while re-analyzing the request.',
+      );
+    } finally {
+      setIsReanalyzing(false);
+    }
+  };
 
   const handleReset = () => {
     if (window.confirm('Start a new request? The current brief will be cleared.')) {
@@ -168,6 +208,41 @@ export function ResultsPage({
               placeholder="Original client request…"
             />
           </div>
+          {requestChanged && !isReanalyzing && (
+            <div className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3">
+              <p className="text-sm text-amber-800">
+                The request was changed after analysis. The brief below reflects
+                the earlier version until you re-analyze.
+              </p>
+              <button
+                type="button"
+                onClick={handleReanalyze}
+                className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-amber-600 px-3 py-2 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-amber-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-600"
+              >
+                <RefreshCw className="h-4 w-4" />
+                Re-analyze request
+              </button>
+            </div>
+          )}
+          {isReanalyzing && (
+            <div
+              role="status"
+              aria-live="polite"
+              className="mt-3 flex items-center gap-2.5 rounded-xl border border-indigo-100 bg-indigo-50 px-4 py-3 text-sm font-medium text-indigo-800"
+            >
+              <Loader2 className="h-4 w-4 animate-spin" />
+              Re-analyzing the updated request… the current brief stays visible until the new one is ready.
+            </div>
+          )}
+          {reanalyzeError && (
+            <div
+              role="alert"
+              className="mt-3 flex items-start gap-2.5 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700"
+            >
+              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+              <span>{reanalyzeError} The existing brief is unchanged — you can try again.</span>
+            </div>
+          )}
         </Card>
 
         <Card>
@@ -192,6 +267,7 @@ export function ResultsPage({
           colorClass="border-l-4 border-l-emerald-400"
           title="Confirmed requirements"
           description="Clearly stated by the client — safe to commit to."
+          emptyMessage="No confirmed requirements were identified. The client has not explicitly stated any concrete, actionable requirements in the request."
           items={brief.confirmedRequirements}
           onChange={(items) => update('confirmedRequirements', items)}
         />
@@ -201,6 +277,7 @@ export function ResultsPage({
           colorClass="border-l-4 border-l-amber-400"
           title="Unclear requirements"
           description="Mentioned but vague — refine before committing."
+          emptyMessage="No unclear requirements were identified. Everything the client mentioned is either explicit or entirely absent."
           items={brief.unclearRequirements}
           onChange={(items) => update('unclearRequirements', items)}
         />
@@ -210,6 +287,7 @@ export function ResultsPage({
           colorClass="border-l-4 border-l-rose-400"
           title="Missing information"
           description="Never provided by the client — must be gathered."
+          emptyMessage="No missing information was identified — the request appears to cover the essential project details."
           items={brief.missingInformation}
           onChange={(items) => update('missingInformation', items)}
         />
@@ -219,6 +297,7 @@ export function ResultsPage({
           colorClass=""
           title="Constraints"
           description="Stated limitations — budget, technology, scope, style."
+          emptyMessage="No constraints were identified. The client has not stated any specific limitations or restrictions."
           items={brief.constraints}
           onChange={(items) => update('constraints', items)}
         />
@@ -228,6 +307,7 @@ export function ResultsPage({
           colorClass=""
           title="Deadlines"
           description="Anything the request says about timing or urgency."
+          emptyMessage="No deadlines were identified. The client has not mentioned any timing, dates, or urgency."
           items={brief.deadlines}
           onChange={(items) => update('deadlines', items)}
         />
@@ -237,6 +317,7 @@ export function ResultsPage({
           colorClass=""
           title="Responsibilities"
           description="Who does what — client tasks versus yours."
+          emptyMessage="No responsibilities were identified. Who does what is not stated in the request and needs clarification with the client."
           items={brief.responsibilities}
           onChange={(items) => update('responsibilities', items)}
         />
