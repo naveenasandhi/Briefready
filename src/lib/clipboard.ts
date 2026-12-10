@@ -1,3 +1,5 @@
+import type { BriefSectionData, Requirement } from '@/types/brief';
+
 export async function copyText(text: string): Promise<boolean> {
   try {
     await navigator.clipboard.writeText(text);
@@ -19,21 +21,25 @@ export async function copyText(text: string): Promise<boolean> {
   }
 }
 
+function requirementList(items: Requirement[]): string {
+  if (!items.length) return '- (none)';
+  return items
+    .map((r) =>
+      r.supporting_quote
+        ? `- ${r.description} — "${r.supporting_quote}"`
+        : `- ${r.description}`,
+    )
+    .join('\n');
+}
+
+function bulletList(items: string[]): string {
+  return items.length ? items.map((item) => `- ${item}`).join('\n') : '- (none)';
+}
+
 export function formatBriefForCopy(
   originalRequest: string,
-  brief: {
-    projectOverview: string;
-    confirmedRequirements: string[];
-    unclearRequirements: string[];
-    missingInformation: string[];
-    evidencePhrases: string[];
-    deliverables: string[];
-    clientQuestions: string[];
-  },
+  brief: BriefSectionData,
 ): string {
-  const list = (items: string[]) =>
-    items.length ? items.map((item) => `- ${item}`).join('\n') : '- (none)';
-
   return [
     'PROJECT BRIEF — generated with BRIEFREADY',
     '',
@@ -44,19 +50,25 @@ export function formatBriefForCopy(
     brief.projectOverview.trim() || '(not yet filled in)',
     '',
     '## Confirmed requirements',
-    list(brief.confirmedRequirements),
+    requirementList(brief.confirmedRequirements),
     '',
     '## Unclear requirements',
-    list(brief.unclearRequirements),
+    requirementList(brief.unclearRequirements),
     '',
     '## Missing information',
-    list(brief.missingInformation),
+    requirementList(brief.missingInformation),
     '',
-    '## Evidence phrases',
-    list(brief.evidencePhrases),
+    '## Constraints',
+    requirementList(brief.constraints),
+    '',
+    '## Deadlines',
+    requirementList(brief.deadlines),
+    '',
+    '## Responsibilities',
+    requirementList(brief.responsibilities),
     '',
     '## Deliverables checklist',
-    list(brief.deliverables),
+    bulletList(brief.deliverables),
     '',
     '## Prioritized client questions',
     brief.clientQuestions.length

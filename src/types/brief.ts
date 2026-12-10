@@ -1,30 +1,42 @@
-export type RequirementCategory = 'confirmed' | 'unclear' | 'missing';
+export type RequirementCategory =
+  | 'confirmed'
+  | 'unclear'
+  | 'missing'
+  | 'constraints'
+  | 'deadlines'
+  | 'responsibilities';
+
+export interface Requirement {
+  description: string;
+  supporting_quote: string;
+  explanation: string;
+}
 
 export interface BriefSectionData {
   projectOverview: string;
-  confirmedRequirements: string[];
-  unclearRequirements: string[];
-  missingInformation: string[];
-  evidencePhrases: string[];
+  confirmedRequirements: Requirement[];
+  unclearRequirements: Requirement[];
+  missingInformation: Requirement[];
+  constraints: Requirement[];
+  deadlines: Requirement[];
+  responsibilities: Requirement[];
   deliverables: string[];
   clientQuestions: string[];
 }
 
-export type BriefField = keyof BriefSectionData;
-
-export interface AnalysisState {
-  originalRequest: string;
-  brief: BriefSectionData | null;
+export interface AnalyzeResult {
+  brief: BriefSectionData;
+  removedQuotes: number;
 }
 
 export const CATEGORY_META: Record<
   RequirementCategory,
-  { label: string; description: string; icon: 'check' | 'help' | 'alert' }
+  { label: string; description: string; icon: 'check' | 'help' | 'alert' | 'scale' | 'clock' | 'users' }
 > = {
   confirmed: {
     label: 'Confirmed',
     description:
-      'Requirements the client stated clearly. Solid ground you can quote back with confidence.',
+      'Requirements the client stated explicitly. Solid ground you can quote back with confidence.',
     icon: 'check',
   },
   unclear: {
@@ -36,8 +48,23 @@ export const CATEGORY_META: Record<
   missing: {
     label: 'Missing',
     description:
-      'Essential information the client never provided. Gaps that would block or derail the project.',
+      'Important information the client never provided. Gaps that would block or derail the project.',
     icon: 'alert',
+  },
+  constraints: {
+    label: 'Constraints',
+    description: 'Stated limitations such as budget, technology or scope boundaries.',
+    icon: 'scale',
+  },
+  deadlines: {
+    label: 'Deadlines',
+    description: 'Anything the request says about timing or urgency.',
+    icon: 'clock',
+  },
+  responsibilities: {
+    label: 'Responsibilities',
+    description: 'Who does what — tasks owned by the client versus by you.',
+    icon: 'users',
   },
 };
 
@@ -46,7 +73,9 @@ export const emptyBrief: BriefSectionData = {
   confirmedRequirements: [],
   unclearRequirements: [],
   missingInformation: [],
-  evidencePhrases: [],
+  constraints: [],
+  deadlines: [],
+  responsibilities: [],
   deliverables: [],
   clientQuestions: [],
 };

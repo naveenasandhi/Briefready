@@ -1,0 +1,235 @@
+import { GoogleGenAI } from "npm:@google/genai@1.30.0";
+
+const corsHeaders = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Methods": "GET, POST, PUT, DELETE, OPTIONS",
+  "Access-Control-Allow-Headers": "Content-Type, Authorization, X-Client-Info, Apikey",
+};
+
+interface Requirement {
+  description: string;
+  supporting_quote: string;
+  explanation: string;
+}
+
+interface AnalyzedBrief {
+  project_overview: string;
+  confirmed_requirements: Requirement[];
+  unclear_requirements: Requirement[];
+  missing_information: Requirement[];
+  constraints: Requirement[];
+  deadlines: Requirement[];
+  responsibilities: Requirement[];
+  deliverables_checklist: string[];
+  prioritized_client_questions: string[];
+}
+
+const SYSTEM_PROMPT = `You are a senior project brief analyst for freelancers and agencies. You analyze a raw client request and classify every piece of information.
+
+CLASSIFICATION RULES (apply strictly):
+- CONFIRMED: ONLY information explicitly stated in the original request. Never convert an assumption into a confirmed requirement.
+- UNCLEAR: information mentioned but insufficiently explained or ambiguous.
+- MISSING: important project information NOT mentioned at all in the request. For "missing" items the supporting_quote must be an empty string.
+- CONSTRAINTS: stated limitations (budget, technology, scope limits, style constraints).
+- DEADLINES: anything about timing or urgency.
+- RESPONSIBILITIES: who does what (client tasks vs. provider tasks).
+
+STRICT ACCURACY (absolute):
+- NEVER invent requirements.
+- NEVER invent supporting quotations. Every supporting_quote MUST be an exact substring of the original request (match the original wording and characters exactly).
+- For categories other than "missing", supporting_quote is REQUIRED and must be copied verbatim from the request.
+- Do not add pages, payment features, prices, or exact deadlines that the client did not state.
+- The deliverables_checklist MUST be derived from confirmed requirements ONLY. Deliverables that depend on unresolved decisions must end with "(To be confirmed)".
+- If a category has no items, return an empty array.
+- Do not merge categories: an unclear item is not confirmed, a missing item is not unclear.
+
+Each requirement object: { "description": string, "supporting_quote": string, "explanation": string }. The explanation justifies the classification in one or two sentences.
+
+Return ONLY valid JSON, no markdown fences, matching this shape:
+{
+  "project_overview": string,
+  "confirmed_requirements": Requirement[],
+  "unclear_requirements": Requirement[],
+  "missing_information": Requirement[],
+  "constraints": Requirement[],
+  "deadlines": Requirement[],
+  "responsibilities": Requirement[],
+  "deliverables_checklist": string[],
+  "prioritized_client_questions": string[]
+}
+
+The prioritized_client_questions are the questions to ask the client first, ordered by how much they unblock the project.`;
+
+function jsonError(message: string, status: number): Response {
+  return new Response(JSON.stringify({ error: message }), {
+    status,
+    headers: { ...corsHeaders, "Content-Type": "application/json" },
+  });
+}
+
+function isRequirement(value: unknown): value is Requirement {
+  if (typeof value !== "object" || value === null) return false;
+  const r = value as Record<string, unknown>;
+  return (
+    typeof r.description === "string" &&
+    r.description.trim().length > 0 &&
+    typeof r.supporting_quote === "string" &&
+    typeof r.explanation === "string"
+  );
+}
+
+function requirementArray(value: unknown): Requirement[] {
+  if (!Array.isArray(value)) return [];
+  return value.filter(isRequirement);
+}
+
+function stringArray(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  return value.filter((item): item is string => typeof item === "string" && item.trim().length > 0);
+}
+
+function normalizeQuote(quote: string, request: string): string | null {
+  const trimmed = quote.trim();
+  if (!trimmed) return "";
+  if (request.includes(trimmed)) return trimmed;
+  // tolerate curly quotes / whitespace differences
+  const normalize = (s: string) => s.replace(/[""'']/g, '"').replace(/\s+/g, " ");
+  const normRequest = normalize(request);
+  const normQuote = normalize(trimmed);
+  if (normRequest.includes(normQuote)) return trimmed;
+  // last resort: check that most words appear in order in the request
+  const words = normQuote.split(" ").filter(Boolean);
+  let idx = 0;
+  for (const word of words) {
+    idx = normRequest.indexOf(word, idx);
+    if (idx === -1) return null;
+    idx += word.length;
+  }
+  return words.length >= 3 ? trimmed : null;
+}
+
+function validateAndSanitize(raw: unknown, request: string): { brief: AnalyzedBrief; removedQuotes: number } {
+  if (typeof raw !== "object" || raw === null) {
+    throw new Error("The analysis returned an unexpected response shape.");
+  }
+  const data = raw as Record<string, unknown>;
+  let removedQuotes = 0;
+
+  const sanitize = (value: unknown): Requirement[] =>
+    requirementArray(value).flatMap((req) => {
+      const verified = normalizeQuote(req.supporting_quote, request);
+      if (verified === null) {
+        removedQuotes += 1;
+        return [];
+      }
+      return [{ description: req.description, supporting_quote: verified, explanation: req.explanation }];
+    });
+
+  const brief: AnalyzedBrief = {
+    project_overview: typeof data.project_overview === "string" ? data.project_overview : "",
+    confirmed_requirements: sanitize(data.confirmed_requirements),
+    unclear_requirements: sanitize(data.unclear_requirements),
+    missing_information: requirementArray(data.missing_information).map((r) => ({
+      description: r.description,
+      supporting_quote: "",
+      explanation: r.explanation,
+    })),
+    constraints: sanitize(data.constraints),
+    deadlines: sanitize(data.deadlines),
+    responsibilities: sanitize(data.responsibilities),
+    deliverables_checklist: stringArray(data.deliverables_checklist),
+    prioritized_client_questions: stringArray(data.prioritized_client_questions),
+  };
+
+  return { brief, removedQuotes };
+}
+
+function extractJson(text: string): unknown {
+  const cleaned = text.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/i, "").trim();
+  try {
+    return JSON.parse(cleaned);
+  } catch {
+    const start = cleaned.indexOf("{");
+    const end = cleaned.lastIndexOf("}");
+    if (start !== -1 && end > start) {
+      return JSON.parse(cleaned.slice(start, end + 1));
+    }
+    throw new Error("The analysis returned invalid JSON.");
+  }
+}
+
+Deno.serve(async (req: Request) => {
+  if (req.method === "OPTIONS") {
+    return new Response(null, { status: 200, headers: corsHeaders });
+  }
+
+  if (req.method !== "POST") {
+    return jsonError("Method not allowed.", 405);
+  }
+
+  try {
+    const apiKey = Deno.env.get("GEMINI_API_KEY");
+    if (!apiKey) {
+      return jsonError(
+        "The Gemini API key is not configured on the server. Ask the project owner to set the GEMINI_API_KEY secret.",
+        503,
+      );
+    }
+
+    let body: unknown;
+    try {
+      body = await req.json();
+    } catch {
+      return jsonError("Invalid request body. Expected JSON.", 400);
+    }
+
+    const request = typeof (body as Record<string, unknown>)?.request === "string"
+      ? ((body as Record<string, unknown>).request as string).trim()
+      : "";
+
+    if (!request) {
+      return jsonError("Please paste a client request before generating a brief.", 400);
+    }
+    if (request.length > 8000) {
+      return jsonError("The request is too long. The limit is 8,000 characters.", 400);
+    }
+
+    const ai = new GoogleGenAI({ apiKey });
+    const response = await ai.models.generateContent({
+      model: "gemini-2.5-flash",
+      contents: `Client request:\n"""\n${request}\n"""`,
+      config: {
+        systemInstruction: SYSTEM_PROMPT,
+        responseMimeType: "application/json",
+        temperature: 0.2,
+      },
+    });
+
+    const text = response.text ?? "";
+    if (!text.trim()) {
+      return jsonError("The analysis returned an empty response. Please try again.", 502);
+    }
+
+    let parsed: unknown;
+    try {
+      parsed = extractJson(text);
+    } catch {
+      return jsonError("The analysis returned a malformed response. Please try again.", 502);
+    }
+
+    const { brief, removedQuotes } = validateAndSanitize(parsed, request);
+
+    return new Response(JSON.stringify({ brief, removedQuotes }), {
+      headers: { ...corsHeaders, "Content-Type": "application/json" },
+    });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    if (message.includes("429") || message.toLowerCase().includes("rate limit") || message.toLowerCase().includes("resource_exhausted")) {
+      return jsonError("The analysis service is rate limited right now. Please wait a moment and try again.", 429);
+    }
+    if (message.includes("API key") || message.includes("401") || message.includes("403")) {
+      return jsonError("The Gemini API rejected the server credentials. Check the GEMINI_API_KEY secret.", 502);
+    }
+    return jsonError(`The analysis failed: ${message}`, 500);
+  }
+});

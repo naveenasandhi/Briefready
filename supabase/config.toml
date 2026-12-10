@@ -1,0 +1,4 @@
+project_id = "briefready"
+
+[functions.analyze-brief]
+verify_jwt = false

@@ -3,13 +3,14 @@ import {
   CheckCircle2,
   HelpCircle,
   AlertTriangle,
-  Quote,
+  Scale,
+  Clock,
+  Users,
   ListChecks,
   MessageCircleQuestion,
-  ClipboardCopy,
   RotateCcw,
 } from 'lucide-react';
-import type { BriefSectionData } from '@/types/brief';
+import type { BriefSectionData, Requirement } from '@/types/brief';
 import { Card, CopyButton, SectionHeader } from '@/components/ui/Primitives';
 import { EditableList, EditableText } from '@/components/ui/Editable';
 import { formatBriefForCopy } from '@/lib/clipboard';
@@ -20,6 +21,71 @@ interface ResultsPageProps {
   onChangeBrief: (brief: BriefSectionData) => void;
   onChangeRequest: (request: string) => void;
   onReset: () => void;
+}
+
+function requirementToText(items: Requirement[]): string {
+  return items
+    .map((r) => (r.supporting_quote ? `- ${r.description} — "${r.supporting_quote}"` : `- ${r.description}`))
+    .join('\n');
+}
+
+function RequirementCard({
+  icon,
+  colorClass,
+  title,
+  description,
+  items,
+  onChange,
+  emptyQuoteLabel,
+}: {
+  icon: React.ReactNode;
+  colorClass: string;
+  title: string;
+  description: string;
+  items: Requirement[];
+  onChange: (items: Requirement[]) => void;
+  emptyQuoteLabel?: string;
+}) {
+  return (
+    <Card className={colorClass}>
+      <SectionHeader
+        icon={icon}
+        title={title}
+        description={description}
+        action={<CopyButton text={requirementToText(items)} />}
+      />
+      <div className="mt-4">
+        <EditableList
+          items={items.map((item) =>
+            item.supporting_quote
+              ? `${item.description} — "supporting quote: ${item.supporting_quote}"`
+              : item.description,
+          )}
+          onChange={(serialized) =>
+            onChange(
+              serialized.map((text, index) => ({
+                description: text,
+                supporting_quote: items[index]?.supporting_quote ?? '',
+                explanation: items[index]?.explanation ?? '',
+              })),
+            )
+          }
+        />
+        {items.length > 0 && (
+          <ul className="mt-3 space-y-1.5">
+            {items.map((item, i) =>
+              item.explanation ? (
+                <li key={i} className="text-xs leading-relaxed text-slate-500">
+                  {emptyQuoteLabel === '' ? '' : ''}
+                  <span className="font-medium text-slate-600">Why:</span> {item.explanation}
+                </li>
+              ) : null,
+            )}
+          </ul>
+        )}
+      </div>
+    </Card>
+  );
 }
 
 export function ResultsPage({
@@ -102,98 +168,67 @@ export function ResultsPage({
           </div>
         </Card>
 
-        <Card className="border-l-4 border-l-emerald-400">
-          <SectionHeader
-            icon={<CheckCircle2 className="h-5 w-5 text-emerald-600" />}
-            title="Confirmed requirements"
-            description="Clearly stated by the client — safe to commit to."
-            action={
-              <CopyButton
-                text={brief.confirmedRequirements
-                  .map((r) => `- ${r}`)
-                  .join('\n')}
-              />
-            }
-          />
-          <div className="mt-4">
-            <EditableList
-              items={brief.confirmedRequirements}
-              onChange={(items) => update('confirmedRequirements', items)}
-              addLabel="Add"
-            />
-          </div>
-        </Card>
+        <RequirementCard
+          icon={<CheckCircle2 className="h-5 w-5 text-emerald-600" />}
+          colorClass="border-l-4 border-l-emerald-400"
+          title="Confirmed requirements"
+          description="Clearly stated by the client — safe to commit to."
+          items={brief.confirmedRequirements}
+          onChange={(items) => update('confirmedRequirements', items)}
+        />
 
-        <Card className="border-l-4 border-l-amber-400">
-          <SectionHeader
-            icon={<HelpCircle className="h-5 w-5 text-amber-600" />}
-            title="Unclear requirements"
-            description="Mentioned but vague — refine before committing."
-            action={
-              <CopyButton
-                text={brief.unclearRequirements.map((r) => `- ${r}`).join('\n')}
-              />
-            }
-          />
-          <div className="mt-4">
-            <EditableList
-              items={brief.unclearRequirements}
-              onChange={(items) => update('unclearRequirements', items)}
-              addLabel="Add"
-            />
-          </div>
-        </Card>
+        <RequirementCard
+          icon={<HelpCircle className="h-5 w-5 text-amber-600" />}
+          colorClass="border-l-4 border-l-amber-400"
+          title="Unclear requirements"
+          description="Mentioned but vague — refine before committing."
+          items={brief.unclearRequirements}
+          onChange={(items) => update('unclearRequirements', items)}
+        />
 
-        <Card className="border-l-4 border-l-rose-400">
-          <SectionHeader
-            icon={<AlertTriangle className="h-5 w-5 text-rose-600" />}
-            title="Missing information"
-            description="Never provided by the client — must be gathered."
-            action={
-              <CopyButton
-                text={brief.missingInformation.map((r) => `- ${r}`).join('\n')}
-              />
-            }
-          />
-          <div className="mt-4">
-            <EditableList
-              items={brief.missingInformation}
-              onChange={(items) => update('missingInformation', items)}
-              addLabel="Add"
-            />
-          </div>
-        </Card>
+        <RequirementCard
+          icon={<AlertTriangle className="h-5 w-5 text-rose-600" />}
+          colorClass="border-l-4 border-l-rose-400"
+          title="Missing information"
+          description="Never provided by the client — must be gathered."
+          items={brief.missingInformation}
+          onChange={(items) => update('missingInformation', items)}
+          emptyQuoteLabel=""
+        />
 
-        <Card>
-          <SectionHeader
-            icon={<Quote className="h-5 w-5" />}
-            title="Evidence phrases"
-            description="Quotes from the original request backing the classification above."
-            action={
-              <CopyButton
-                text={brief.evidencePhrases.map((r) => `- ${r}`).join('\n')}
-              />
-            }
-          />
-          <div className="mt-4">
-            <EditableList
-              items={brief.evidencePhrases}
-              onChange={(items) => update('evidencePhrases', items)}
-              addLabel="Add"
-            />
-          </div>
-        </Card>
+        <RequirementCard
+          icon={<Scale className="h-5 w-5 text-indigo-600" />}
+          colorClass=""
+          title="Constraints"
+          description="Stated limitations — budget, technology, scope, style."
+          items={brief.constraints}
+          onChange={(items) => update('constraints', items)}
+        />
+
+        <RequirementCard
+          icon={<Clock className="h-5 w-5 text-sky-600" />}
+          colorClass=""
+          title="Deadlines"
+          description="Anything the request says about timing or urgency."
+          items={brief.deadlines}
+          onChange={(items) => update('deadlines', items)}
+        />
+
+        <RequirementCard
+          icon={<Users className="h-5 w-5 text-teal-600" />}
+          colorClass=""
+          title="Responsibilities"
+          description="Who does what — client tasks versus yours."
+          items={brief.responsibilities}
+          onChange={(items) => update('responsibilities', items)}
+        />
 
         <Card>
           <SectionHeader
             icon={<ListChecks className="h-5 w-5" />}
             title="Deliverables checklist"
-            description="Concrete outputs the project must produce."
-            action={
-              <CopyButton
-                text={brief.deliverables.map((r) => `- ${r}`).join('\n')}
-              />
-            }
+            description="Concrete outputs the project must produce, derived from confirmed requirements. Unresolved items are marked 'To be confirmed'."
+            action={<CopyButton text={brief.deliverables.map((r) => `- ${r}`).join('\n')} />}
           />
           <div className="mt-4">
             <EditableList
@@ -211,9 +246,7 @@ export function ResultsPage({
             description="Ask these first — ordered by how much they unblock the project."
             action={
               <CopyButton
-                text={brief.clientQuestions
-                  .map((q, i) => `${i + 1}. ${q}`)
-                  .join('\n')}
+                text={brief.clientQuestions.map((q, i) => `${i + 1}. ${q}`).join('\n')}
               />
             }
           />

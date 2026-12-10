@@ -1,17 +1,17 @@
 import { ArrowRight, CheckCircle2, HelpCircle, AlertTriangle, Sparkles, FileText, ShieldCheck } from 'lucide-react';
 import { CATEGORY_META } from '@/types/brief';
 
-const CATEGORY_ICONS = {
+const CATEGORY_ICONS: Record<'check' | 'help' | 'alert', typeof CheckCircle2> = {
   check: CheckCircle2,
   help: HelpCircle,
   alert: AlertTriangle,
 } as const;
 
-const CATEGORY_COLORS = {
+const CATEGORY_COLORS: Record<'confirmed' | 'unclear' | 'missing', string> = {
   confirmed: 'border-emerald-200 bg-emerald-50 text-emerald-600',
   unclear: 'border-amber-200 bg-amber-50 text-amber-600',
   missing: 'border-rose-200 bg-rose-50 text-rose-600',
-} as const;
+};
 
 export function HomePage({ onStart }: { onStart: () => void }) {
   return (
@@ -49,16 +49,16 @@ export function HomePage({ onStart }: { onStart: () => void }) {
               </button>
             </div>
             <p className="mt-4 text-xs text-slate-400">
-              MVP: the analysis engine is not connected yet — the full interface is ready for it.
+              Analysis runs securely on the server — your Gemini API key is never exposed.
             </p>
           </div>
 
           <div className="mx-auto mt-14 grid max-w-4xl grid-cols-1 gap-4 sm:grid-cols-3">
             {(
-              ['confirmed', 'unclear', 'missing'] as const
+              ['confirmed', 'unclear', 'missing'] as Array<'confirmed' | 'unclear' | 'missing'>
             ).map((key) => {
               const meta = CATEGORY_META[key];
-              const Icon = CATEGORY_ICONS[meta.icon];
+              const Icon = CATEGORY_ICONS[meta.icon as 'check' | 'help' | 'alert'];
               return (
                 <div
                   key={key}
