@@ -8,6 +8,7 @@ import {
   Users,
   ListChecks,
   MessageCircleQuestion,
+  Quote,
   RotateCcw,
 } from 'lucide-react';
 import type { BriefSectionData, Requirement } from '@/types/brief';
@@ -25,7 +26,11 @@ interface ResultsPageProps {
 
 function requirementToText(items: Requirement[]): string {
   return items
-    .map((r) => (r.supporting_quote ? `- ${r.description} — "${r.supporting_quote}"` : `- ${r.description}`))
+    .map((r) =>
+      r.supporting_quote
+        ? `- ${r.description}\n  Evidence: "${r.supporting_quote}"`
+        : `- ${r.description}`,
+    )
     .join('\n');
 }
 
@@ -36,7 +41,6 @@ function RequirementCard({
   description,
   items,
   onChange,
-  emptyQuoteLabel,
 }: {
   icon: React.ReactNode;
   colorClass: string;
@@ -44,7 +48,6 @@ function RequirementCard({
   description: string;
   items: Requirement[];
   onChange: (items: Requirement[]) => void;
-  emptyQuoteLabel?: string;
 }) {
   return (
     <Card className={colorClass}>
@@ -54,36 +57,52 @@ function RequirementCard({
         description={description}
         action={<CopyButton text={requirementToText(items)} />}
       />
-      <div className="mt-4">
-        <EditableList
-          items={items.map((item) =>
-            item.supporting_quote
-              ? `${item.description} — "supporting quote: ${item.supporting_quote}"`
-              : item.description,
-          )}
-          onChange={(serialized) =>
-            onChange(
-              serialized.map((text, index) => ({
-                description: text,
-                supporting_quote: items[index]?.supporting_quote ?? '',
-                explanation: items[index]?.explanation ?? '',
-              })),
-            )
-          }
-        />
-        {items.length > 0 && (
-          <ul className="mt-3 space-y-1.5">
-            {items.map((item, i) =>
-              item.explanation ? (
-                <li key={i} className="text-xs leading-relaxed text-slate-500">
-                  {emptyQuoteLabel === '' ? '' : ''}
-                  <span className="font-medium text-slate-600">Why:</span> {item.explanation}
-                </li>
-              ) : null,
-            )}
-          </ul>
-        )}
-      </div>
+      {items.length === 0 ? (
+        <p className="mt-4 text-sm italic text-slate-400">
+          Nothing classified here yet.
+        </p>
+      ) : (
+        <ul className="mt-4 space-y-3">
+          {items.map((item, index) => (
+            <li
+              key={index}
+              className="rounded-xl border border-slate-200 bg-slate-50/60 px-4 py-3"
+            >
+              <EditableText
+                value={item.description}
+                onChange={(value) => {
+                  const next = [...items];
+                  next[index] = { ...item, description: value };
+                  onChange(next);
+                }}
+                rows={1}
+                placeholder="Requirement description…"
+              />
+              {item.supporting_quote && (
+                <div className="mt-2 flex items-start gap-2 rounded-lg border-l-2 border-indigo-300 bg-white px-3 py-2">
+                  <Quote className="mt-0.5 h-3.5 w-3.5 shrink-0 text-indigo-400" />
+                  <p className="text-xs italic leading-relaxed text-slate-600">
+                    “{item.supporting_quote}”
+                  </p>
+                </div>
+              )}
+              {item.explanation && (
+                <p className="mt-2 text-xs leading-relaxed text-slate-500">
+                  <span className="font-medium text-slate-600">Why:</span>{' '}
+                  {item.explanation}
+                </p>
+              )}
+              <button
+                type="button"
+                onClick={() => onChange(items.filter((_, i) => i !== index))}
+                className="mt-2 text-xs font-medium text-slate-400 transition-colors hover:text-rose-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-rose-400"
+              >
+                Remove
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
     </Card>
   );
 }
@@ -193,7 +212,6 @@ export function ResultsPage({
           description="Never provided by the client — must be gathered."
           items={brief.missingInformation}
           onChange={(items) => update('missingInformation', items)}
-          emptyQuoteLabel=""
         />
 
         <RequirementCard

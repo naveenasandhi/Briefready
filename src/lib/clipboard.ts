@@ -26,7 +26,7 @@ function requirementList(items: Requirement[]): string {
   return items
     .map((r) =>
       r.supporting_quote
-        ? `- ${r.description} — "${r.supporting_quote}"`
+        ? `- ${r.description}\n  Evidence: "${r.supporting_quote}"`
         : `- ${r.description}`,
     )
     .join('\n');
