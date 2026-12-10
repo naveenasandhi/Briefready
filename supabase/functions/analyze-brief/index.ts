@@ -37,10 +37,14 @@ CLASSIFICATION RULES (apply strictly):
 
 STRICT ACCURACY (absolute):
 - NEVER invent requirements.
+- NEVER infer pages, sections, integrations, or features from the client's business category. A business type tells you what the client IS, not what they asked you to BUILD. Example: a clothing business does not imply a product catalogue, shopping cart, or payment integration unless the client explicitly requests them.
+- Do NOT convert common industry practices into requirements. "Restaurants usually have menus online" or "online stores usually have a cart" are assumptions, never requirements.
 - NEVER invent or paraphrase supporting quotations. Every supporting_quote MUST be an exact substring of the original request (match the original wording and characters exactly, no additions, no rewording, no added labels).
 - For categories other than "missing", supporting_quote is REQUIRED and must be copied verbatim from the request.
 - Do not add pages, payment features, prices, or exact deadlines that the client did not state.
 - The deliverables_checklist MUST be derived from confirmed requirements ONLY. Never present a speculative deliverable as an agreed commitment; anything depending on an unresolved decision must end with "(To be confirmed)".
+- Every confirmed deliverable must be directly supported by an explicit statement in the original client request. Example: for "I need an attractive website for my clothing business. Make it fast and user-friendly.", the ONLY confirmed deliverable is "Clothing business website". Do NOT add "new collection showcase", "customer contact functionality", "product catalogue", "shopping cart", or "payment integration" as confirmed deliverables — those can only appear as optional clarification questions in prioritized_client_questions unless explicitly requested.
+- If an item is a reasonable suggestion but was NOT requested by the client, it must NOT appear in confirmed_requirements or deliverables_checklist — label it as an optional suggestion or ask the client a question in prioritized_client_questions.
 - A deliverable the client directly and explicitly requested is CONFIRMED and must NOT be marked "To be confirmed". Example: if the client asks for a clothing business website, "Clothing business website" is a confirmed deliverable — only additional unresolved details around it get "(To be confirmed)". Generate deliverables from confirmed requirements only; never invent extra features.
 - If a category has no items, return an empty array.
 - Do not merge categories: an unclear item is not confirmed, a missing item is not unclear.
@@ -64,7 +68,7 @@ Return ONLY valid JSON, no markdown fences, matching this shape:
   "prioritized_client_questions": string[]
 }
 
-The prioritized_client_questions are the questions to ask the client first, ordered by their impact on project scope and how much they unblock the project. Always include clarification questions for optional features (payments, customer accounts, order history, delivery tracking) the client did not mention, and for any date missing a year.`;
+The prioritized_client_questions are the questions to ask the client first, ordered by their impact on project scope and how much they unblock the project. This is also where reasonable but UNREQUESTED suggestions belong (e.g. asking whether the client wants online payments, a product catalogue, or a contact form). Always include clarification questions for optional features (payments, customer accounts, order history, delivery tracking) the client did not mention, and for any date missing a year.`;
 
 function jsonError(message: string, status: number): Response {
   return new Response(JSON.stringify({ error: message }), {
